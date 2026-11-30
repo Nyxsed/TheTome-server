@@ -1,0 +1,123 @@
+package ru.nyxsed.thetome.server.protocol
+
+import kotlinx.serialization.Serializable
+
+// REST
+
+@Serializable
+data class CreateRoomRequest(val protocolVersion: Int)
+
+@Serializable
+data class CreateRoomResponse(
+    val roomCode: String,
+    val hostToken: String,
+    val joinUrl: String,
+    val protocolVersion: Int = PROTOCOL_VERSION,
+)
+
+@Serializable
+data class JoinRequest(val protocolVersion: Int, val name: String)
+
+@Serializable
+data class JoinResponse(
+    val playerId: String,
+    val playerToken: String,
+    val protocolVersion: Int = PROTOCOL_VERSION,
+)
+
+@Serializable
+data class SeatingRequest(val protocolVersion: Int, val playerIds: List<String>)
+
+@Serializable
+data class ErrorBody(val code: String, val message: String)
+
+@Serializable
+data class ErrorResponse(val error: ErrorBody, val protocolVersion: Int = PROTOCOL_VERSION)
+
+// WebSocket, client to server
+
+@Serializable
+data class HelloMessage(
+    val type: String,
+    val protocolVersion: Int,
+    val role: String,
+    val roomCode: String,
+    val token: String,
+) {
+    // The default toString would print the token
+    override fun toString() = "HelloMessage(role=$role, roomCode=$roomCode)"
+}
+
+// WebSocket, server to client
+
+@Serializable
+data class HostSnapshot(
+    val roomCode: String,
+    val players: List<HostPlayer>,
+    val round: HostRound?,
+    val type: String = "host.snapshot",
+    val protocolVersion: Int = PROTOCOL_VERSION,
+)
+
+@Serializable
+data class HostPlayer(
+    val playerId: String,
+    val name: String,
+    val online: Boolean,
+    val hasRole: Boolean,
+    val seen: Boolean,
+)
+
+@Serializable
+data class HostRound(val roundId: String, val number: Int, val revision: Int)
+
+@Serializable
+data class PlayerSnapshot(
+    val roomCode: String,
+    val you: You,
+    val phase: String,
+    val round: PlayerRound?,
+    val reveal: Reveal,
+    val type: String = "player.snapshot",
+    val protocolVersion: Int = PROTOCOL_VERSION,
+)
+
+@Serializable
+data class You(val playerId: String, val name: String)
+
+@Serializable
+data class PlayerRound(
+    val roundId: String,
+    val number: Int,
+    val revision: Int,
+    val locale: String,
+    val role: ShownRole?,
+    val roleExpired: Boolean = false,
+)
+
+@Serializable
+data class ShownRole(
+    val key: String,
+    val name: String,
+    val ability: String,
+    val team: String,
+    val alignment: String? = null,
+)
+
+@Serializable
+data class Reveal(val seconds: Int, val allowAgain: Boolean)
+
+@Serializable
+data class RoomClosedMessage(
+    val reason: String,
+    val type: String = "room.closed",
+    val protocolVersion: Int = PROTOCOL_VERSION,
+)
+
+@Serializable
+data class ErrorMessage(
+    val code: String,
+    val message: String,
+    val type: String = "error",
+    val protocolVersion: Int = PROTOCOL_VERSION,
+)

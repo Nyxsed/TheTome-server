@@ -10,6 +10,11 @@ data class AppConfig(
     val allowRevealAgain: Boolean,
     val roomTtlHours: Int,
     val maxPlayersPerRoom: Int,
+    val maxRooms: Int,
+    val maxRoomsPerIp: Int,
+    val maxConnectionsPerIp: Int,
+    val attemptsPerMinutePerIp: Int,
+    val trustProxy: Boolean,
 ) {
     companion object {
         /**
@@ -26,6 +31,12 @@ data class AppConfig(
                 allowRevealAgain = env.boolean("ALLOW_REVEAL_AGAIN", default = true),
                 roomTtlHours = env.int("ROOM_TTL_HOURS", default = 12, range = 1..720),
                 maxPlayersPerRoom = env.int("MAX_PLAYERS_PER_ROOM", default = 20, range = 5..50),
+                maxRooms = env.int("MAX_ROOMS", default = 500, range = 1..100_000),
+                maxRoomsPerIp = env.int("MAX_ROOMS_PER_IP", default = 10, range = 1..1000),
+                // A whole table usually shares one Wi-Fi address, hence the high floor
+                maxConnectionsPerIp = env.int("MAX_CONNECTIONS_PER_IP", default = 60, range = 40..10_000),
+                attemptsPerMinutePerIp = env.int("ATTEMPTS_PER_MINUTE_PER_IP", default = 60, range = 30..10_000),
+                trustProxy = env.boolean("TRUST_PROXY", default = false),
             )
         }
 
