@@ -1,7 +1,7 @@
 #Requires -Version 7
 <#
 .SYNOPSIS
-    Runs the lobby scenario against a running server and prints what the clients receive.
+    Runs the lobby and round scenario against a running server and prints what the clients receive.
 .PARAMETER BaseUrl
     Server address, for example http://localhost:8080
 .PARAMETER IdleSeconds
@@ -17,7 +17,7 @@ $wsUrl = ($BaseUrl -replace '^http', 'ws') + '/ws'
 
 function Invoke-Api($Method, $Path, $Body, $Token) {
     $request = @{ Method = $Method; Uri = "$BaseUrl$Path" }
-    if ($Body) { $request.Body = $Body | ConvertTo-Json; $request.ContentType = 'application/json; charset=utf-8' }
+    if ($Body) { $request.Body = $Body | ConvertTo-Json -Depth 5; $request.ContentType = 'application/json; charset=utf-8' }
     if ($Token) { $request.Headers = @{ Authorization = "Bearer $Token" } }
     Invoke-RestMethod @request
 }
@@ -38,10 +38,14 @@ function Receive-Message($Socket) {
 function Connect-Client($Role, $Code, $Token) {
     $socket = [System.Net.WebSockets.ClientWebSocket]::new()
     $null = $socket.ConnectAsync([uri]$wsUrl, [System.Threading.CancellationToken]::None).GetAwaiter().GetResult()
-    $hello = @{ type = 'hello'; protocolVersion = 1; role = $Role; roomCode = $Code; token = $Token } | ConvertTo-Json -Compress
-    $bytes = [System.Text.Encoding]::UTF8.GetBytes($hello)
-    $null = $socket.SendAsync([ArraySegment[byte]]::new($bytes), 'Text', $true, [System.Threading.CancellationToken]::None).GetAwaiter().GetResult()
+    $hello = @{ type = 'hello'; protocolVersion = 1; role = $Role; roomCode = $Code; token = $Token }
+    Send-Message $socket $hello
     $socket
+}
+
+function Send-Message($Socket, $Message) {
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes(($Message | ConvertTo-Json -Compress))
+    $null = $Socket.SendAsync([ArraySegment[byte]]::new($bytes), 'Text', $true, [System.Threading.CancellationToken]::None).GetAwaiter().GetResult()
 }
 
 function Show($Title, $Text) { "--- $Title"; $Text }
@@ -78,6 +82,32 @@ if ($IdleSeconds -gt 0) {
 $annaAgain = Connect-Client player $room.roomCode $anna.playerToken
 Show 'Аня, second tab: snapshot' (Receive-Message $annaAgain)
 Show 'Аня, first tab' (Receive-Message $annaSocket)
+
+$boris = Invoke-Api Post "/api/v1/rooms/$($room.roomCode)/players" @{ protocolVersion = 1; name = 'Борис' }
+Show 'host: Борис joined' (Receive-Message $hostSocket)
+$borisSocket = Connect-Client player $room.roomCode $boris.playerToken
+$null = Receive-Message $borisSocket
+$null = Receive-Message $hostSocket
+
+$roundId = [guid]::NewGuid().ToString()
+$round = @{
+    protocolVersion = 1; roundId = $roundId; locale = 'ru'
+    assignments = @(
+        @{ playerId = $anna.playerId; role = @{ key = 'icon_washerwoman'; name = 'Прачка'; ability = 'Тестовая способность Прачки'; team = 'townsfolk' } }
+        @{ playerId = $boris.playerId; role = @{ key = 'icon_imp'; name = 'Черт'; ability = 'Тестовая способность Черта'; team = 'demon' } }
+    )
+}
+$sent = Invoke-Api Put "/api/v1/rooms/$($room.roomCode)/round" $round $room.hostToken
+Show 'host: round sent' "number $($sent.number), revision $($sent.revision)"
+Show 'Аня: her role only' (Receive-Message $annaAgain)
+Show 'Борис: his role only' (Receive-Message $borisSocket)
+Show 'host: roles delivered' (Receive-Message $hostSocket)
+
+Send-Message $annaAgain @{ type = 'role.revealed'; protocolVersion = 1; roundId = $roundId; revision = 1 }
+Show 'host: Аня has seen the role' (Receive-Message $hostSocket)
+
+$null = Invoke-Api Delete "/api/v1/rooms/$($room.roomCode)/round" $null $room.hostToken
+Show 'Аня: new game' (Receive-Message $annaAgain)
 
 $null = Invoke-Api Delete "/api/v1/rooms/$($room.roomCode)" $null $room.hostToken
 Show 'Аня: room closed' (Receive-Message $annaAgain)
