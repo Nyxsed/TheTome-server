@@ -1,0 +1,8 @@
+# Only what the Dockerfile copies is sent to the build
+*
+!gradlew
+!settings.gradle.kts
+!build.gradle.kts
+!gradle.properties
+!gradle
+!src
