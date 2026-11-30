@@ -29,6 +29,25 @@ data class JoinResponse(
 data class SeatingRequest(val protocolVersion: Int, val playerIds: List<String>)
 
 @Serializable
+data class RoundRequest(
+    val protocolVersion: Int,
+    val roundId: String,
+    val locale: String,
+    val assignments: List<RoleAssignment>,
+)
+
+@Serializable
+data class RoleAssignment(val playerId: String, val role: ShownRole)
+
+@Serializable
+data class RoundResponse(
+    val roundId: String,
+    val number: Int,
+    val revision: Int,
+    val protocolVersion: Int = PROTOCOL_VERSION,
+)
+
+@Serializable
 data class ErrorBody(val code: String, val message: String)
 
 @Serializable
@@ -47,6 +66,14 @@ data class HelloMessage(
     // The default toString would print the token
     override fun toString() = "HelloMessage(role=$role, roomCode=$roomCode)"
 }
+
+@Serializable
+data class RoleRevealedMessage(
+    val type: String,
+    val protocolVersion: Int,
+    val roundId: String,
+    val revision: Int,
+)
 
 // WebSocket, server to client
 
@@ -102,7 +129,10 @@ data class ShownRole(
     val ability: String,
     val team: String,
     val alignment: String? = null,
-)
+) {
+    // Roles must not reach logs, and the default toString would print one
+    override fun toString() = "ShownRole(hidden)"
+}
 
 @Serializable
 data class Reveal(val seconds: Int, val allowAgain: Boolean)

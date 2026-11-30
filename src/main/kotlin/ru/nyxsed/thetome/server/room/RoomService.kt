@@ -8,16 +8,25 @@ import ru.nyxsed.thetome.server.protocol.ApiException
 import ru.nyxsed.thetome.server.protocol.CloseCodes
 import ru.nyxsed.thetome.server.protocol.ErrorCode
 import ru.nyxsed.thetome.server.protocol.HostPlayer
+import ru.nyxsed.thetome.server.protocol.HostRound
 import ru.nyxsed.thetome.server.protocol.HostSnapshot
+import ru.nyxsed.thetome.server.protocol.PlayerRound
 import ru.nyxsed.thetome.server.protocol.PlayerSnapshot
 import ru.nyxsed.thetome.server.protocol.ProtocolJson
 import ru.nyxsed.thetome.server.protocol.Reveal
 import ru.nyxsed.thetome.server.protocol.RoomClosedMessage
+import ru.nyxsed.thetome.server.protocol.RoundRequest
 import ru.nyxsed.thetome.server.protocol.You
 
 data class CreatedRoom(val code: String, val hostToken: String)
 
 data class JoinedPlayer(val playerId: String, val playerToken: String)
+
+/**
+ * What a client should see now. [refreshInMillis] is set when the state will change
+ * on its own, without any event in the room.
+ */
+data class ClientState(val json: String, val refreshInMillis: Long? = null)
 
 /**
  * All room rules. One lock guards both stored rooms and live connections,
@@ -86,7 +95,12 @@ class RoomService(
         // Detached right away, so the removed player gets no further snapshots
         detach(code) { it.client == Client.Member(playerId) }
             .forEach { it.close(Closing(CloseCodes.KICKED, "removed by host")) }
-        update(room.copy(players = room.players.filterNot { it.id == playerId }))
+        update(
+            room.copy(
+                players = room.players.filterNot { it.id == playerId },
+                round = room.round?.let { it.copy(assignments = it.assignments - playerId) },
+            )
+        )
     }
 
     suspend fun setSeating(code: String, hostToken: String?, playerIds: List<String>) = lock.withLock {
@@ -96,6 +110,71 @@ class RoomService(
             throw ApiException(ErrorCode.PLAYERS_CHANGED, "Seating must list every player of the room once")
         }
         update(room.copy(players = playerIds.map(byId::getValue)))
+    }
+
+    /**
+     * Starts a round, or replaces the roles of the current one if the id is the same.
+     * Sending the same content again changes nothing, so the app can safely retry.
+     */
+    suspend fun putRound(code: String, hostToken: String?, request: RoundRequest): HostRound = lock.withLock {
+        val room = requireHost(code, hostToken)
+        RoundValidation.check(request)
+        if (request.roundId in room.finishedRoundIds) {
+            throw ApiException(ErrorCode.ROUND_FINISHED, "This round is over, use a new roundId")
+        }
+        val playerIds = room.players.mapTo(mutableSetOf()) { it.id }
+        if (request.assignments.any { it.playerId !in playerIds }) {
+            throw ApiException(ErrorCode.PLAYERS_CHANGED, "Assignments mention a player who is not in the room")
+        }
+
+        val roles = request.assignments.associate { it.playerId to it.role }
+        val current = room.round?.takeIf { it.id == request.roundId }
+        val unchanged = current != null && current.locale == request.locale &&
+            current.assignments.mapValues { it.value.role } == roles
+        val round = if (unchanged) {
+            current
+        } else {
+            val revision = if (current != null) current.revision + 1 else 1
+            Round(
+                id = request.roundId,
+                number = current?.number ?: (room.lastRoundNumber + 1),
+                revision = revision,
+                locale = request.locale,
+                assignments = roles.mapValues { (playerId, role) ->
+                    // An untouched role keeps its revision and the "seen" mark
+                    current?.assignments?.get(playerId)?.takeIf { it.role == role }
+                        ?: Assignment(role, revision)
+                },
+            )
+        }
+
+        update(
+            room.copy(
+                round = round,
+                lastRoundNumber = round.number,
+                finishedRoundIds = if (current != null) room.finishedRoundIds else room.finishedWithCurrent(),
+            )
+        )
+        round.toHostRound()
+    }
+
+    /** "New game": every player goes back to waiting. Repeating it is harmless. */
+    suspend fun dropRound(code: String, hostToken: String?) = lock.withLock {
+        val room = requireHost(code, hostToken)
+        update(room.copy(round = null, finishedRoundIds = room.finishedWithCurrent()))
+    }
+
+    /** The player's screen has shown the role. Outdated reports are ignored. */
+    suspend fun markRevealed(connection: Connection, roundId: String, revision: Int): Unit = lock.withLock {
+        val playerId = (connection.client as? Client.Member)?.playerId ?: return@withLock
+        if (!isLive(connection)) return@withLock
+        val room = store.find(connection.roomCode) ?: return@withLock
+        val round = room.round?.takeIf { it.id == roundId } ?: return@withLock
+        val assignment = round.assignments[playerId]?.takeIf { it.revision == revision } ?: return@withLock
+        if (assignment.revealedAt != null) return@withLock
+
+        val seen = assignment.copy(revealedAt = clock())
+        update(room.copy(round = round.copy(assignments = round.assignments + (playerId to seen))))
     }
 
     suspend fun closeRoom(code: String, hostToken: String?) = lock.withLock {
@@ -138,16 +217,18 @@ class RoomService(
         }
     }
 
-    /** The current state as JSON for this client, or null if it has nothing to see anymore. */
-    suspend fun snapshot(connection: Connection): String? = lock.withLock {
-        if (connections[connection.roomCode]?.contains(connection) != true) return@withLock null
+    /** The current state for this client, or null if it has nothing to see anymore. */
+    suspend fun snapshot(connection: Connection): ClientState? = lock.withLock {
+        if (!isLive(connection)) return@withLock null
         val room = store.find(connection.roomCode) ?: return@withLock null
         when (val client = connection.client) {
-            Client.Host -> ProtocolJson.encodeToString(hostSnapshot(room))
-            is Client.Member -> room.players.find { it.id == client.playerId }
-                ?.let { ProtocolJson.encodeToString(playerSnapshot(room, it)) }
+            Client.Host -> ClientState(ProtocolJson.encodeToString(hostSnapshot(room)))
+            is Client.Member -> room.players.find { it.id == client.playerId }?.let { playerState(room, it) }
         }
     }
+
+    private fun isLive(connection: Connection): Boolean =
+        connections[connection.roomCode]?.contains(connection) == true
 
     private fun hostSnapshot(room: Room): HostSnapshot {
         val online = connections[room.code].orEmpty()
@@ -155,20 +236,57 @@ class RoomService(
         return HostSnapshot(
             roomCode = room.code,
             players = room.players.map {
-                HostPlayer(it.id, it.name, online = it.id in online, hasRole = false, seen = false)
+                val assignment = room.round?.assignments?.get(it.id)
+                HostPlayer(
+                    playerId = it.id,
+                    name = it.name,
+                    online = it.id in online,
+                    hasRole = assignment != null,
+                    seen = assignment?.revealedAt != null,
+                )
             },
-            round = null,
+            round = room.round?.toHostRound(),
         )
     }
 
-    /** Must contain nothing about other players. */
-    private fun playerSnapshot(room: Room, player: Player) = PlayerSnapshot(
-        roomCode = room.code,
-        you = You(player.id, player.name),
-        phase = "waiting",
-        round = null,
-        reveal = Reveal(config.revealSeconds, config.allowRevealAgain),
-    )
+    /**
+     * Must contain nothing about other players, not even a hint that their roles changed:
+     * that's why the revision here is the player's own one.
+     */
+    private fun playerState(room: Room, player: Player): ClientState {
+        val round = room.round
+        val assignment = round?.assignments?.get(player.id)
+        // With "reveal again" off, the server stops sending a seen role, so a reload can't show it
+        val hideInMillis = assignment?.revealedAt
+            ?.takeUnless { config.allowRevealAgain }
+            ?.let { it + config.revealSeconds * MILLIS_PER_SECOND - clock() }
+        val expired = hideInMillis != null && hideInMillis <= 0
+
+        val snapshot = PlayerSnapshot(
+            roomCode = room.code,
+            you = You(player.id, player.name),
+            phase = if (assignment != null) "assigned" else "waiting",
+            round = if (round != null && assignment != null) {
+                PlayerRound(
+                    roundId = round.id,
+                    number = round.number,
+                    revision = assignment.revision,
+                    locale = round.locale,
+                    role = if (expired) null else assignment.role,
+                    roleExpired = expired,
+                )
+            } else {
+                null
+            },
+            reveal = Reveal(config.revealSeconds, config.allowRevealAgain),
+        )
+        return ClientState(ProtocolJson.encodeToString(snapshot), hideInMillis?.takeIf { it > 0 })
+    }
+
+    private fun Round.toHostRound() = HostRound(id, number, revision)
+
+    private fun Room.finishedWithCurrent(): List<String> =
+        if (round == null) finishedRoundIds else (finishedRoundIds + round.id).takeLast(FINISHED_ROUNDS_KEPT)
 
     /** Saves a change, counts it as activity and tells the connected clients. */
     private suspend fun update(room: Room) {
@@ -204,6 +322,8 @@ class RoomService(
     private fun unauthorized() = ApiException(ErrorCode.UNAUTHORIZED, "Wrong or missing token")
 
     private companion object {
+        const val MILLIS_PER_SECOND = 1_000L
         const val MILLIS_PER_HOUR = 3_600_000L
+        const val FINISHED_ROUNDS_KEPT = 100
     }
 }

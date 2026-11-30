@@ -27,6 +27,8 @@ import ru.nyxsed.thetome.server.protocol.JoinRequest
 import ru.nyxsed.thetome.server.protocol.JoinResponse
 import ru.nyxsed.thetome.server.protocol.PROTOCOL_VERSION
 import ru.nyxsed.thetome.server.protocol.ProtocolJson
+import ru.nyxsed.thetome.server.protocol.RoundRequest
+import ru.nyxsed.thetome.server.protocol.RoundResponse
 import ru.nyxsed.thetome.server.protocol.SeatingRequest
 import ru.nyxsed.thetome.server.room.RoomService
 
@@ -74,6 +76,17 @@ fun Route.roomRoutes(config: AppConfig, rooms: RoomService, attempts: RateLimite
             put("/seating") {
                 val request = call.receiveMessage<SeatingRequest>()
                 call.hostCommand { rooms.setSeating(call.roomCode(), call.bearerToken(), request.playerIds) }
+                call.respond(HttpStatusCode.NoContent)
+            }
+
+            put("/round") {
+                val request = call.receiveMessage<RoundRequest>()
+                val round = call.hostCommand { rooms.putRound(call.roomCode(), call.bearerToken(), request) }
+                call.respond(RoundResponse(round.roundId, round.number, round.revision))
+            }
+
+            delete("/round") {
+                call.hostCommand { rooms.dropRound(call.roomCode(), call.bearerToken()) }
                 call.respond(HttpStatusCode.NoContent)
             }
 

@@ -7,8 +7,10 @@ import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.close
 import io.ktor.websocket.readText
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.ClosedSendChannelException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
@@ -28,6 +30,7 @@ import ru.nyxsed.thetome.server.protocol.ErrorMessage
 import ru.nyxsed.thetome.server.protocol.HelloMessage
 import ru.nyxsed.thetome.server.protocol.PROTOCOL_VERSION
 import ru.nyxsed.thetome.server.protocol.ProtocolJson
+import ru.nyxsed.thetome.server.protocol.RoleRevealedMessage
 import ru.nyxsed.thetome.server.room.Connection
 import ru.nyxsed.thetome.server.room.RoomService
 
@@ -108,6 +111,7 @@ private suspend fun DefaultWebSocketServerSession.authorize(
 /** Pushes a snapshot after each change until either side ends the connection. */
 private suspend fun DefaultWebSocketServerSession.serve(rooms: RoomService, connection: Connection) {
     val writer = launch {
+        var refresh: Job? = null
         try {
             var lastSent: String? = null
             var open = true
@@ -120,10 +124,17 @@ private suspend fun DefaultWebSocketServerSession.serve(rooms: RoomService, conn
                         false
                     }
                     connection.updates.onReceive {
-                        val snapshot = rooms.snapshot(connection)
-                        if (snapshot != null && snapshot != lastSent) {
-                            send(Frame.Text(snapshot))
-                            lastSent = snapshot
+                        val state = rooms.snapshot(connection)
+                        if (state != null && state.json != lastSent) {
+                            send(Frame.Text(state.json))
+                            lastSent = state.json
+                        }
+                        refresh?.cancel()
+                        refresh = state?.refreshInMillis?.let { millis ->
+                            launch {
+                                delay(millis)
+                                connection.notifyChanged()
+                            }
                         }
                         true
                     }
@@ -131,14 +142,32 @@ private suspend fun DefaultWebSocketServerSession.serve(rooms: RoomService, conn
             }
         } catch (e: ClosedSendChannelException) {
             // the client is gone, the reading loop below ends too
+        } finally {
+            // a child coroutine, it would keep the writer alive after the close
+            refresh?.cancel()
         }
     }
     try {
-        // Ping/pong is handled by Ktor. Stage 2 has no client messages after hello.
-        for (frame in incoming) Unit
+        // Ping/pong is handled by Ktor
+        for (frame in incoming) {
+            if (frame is Frame.Text) handle(rooms, connection, frame.readText())
+        }
     } finally {
         writer.cancel()
     }
+}
+
+/** The only message after hello is `role.revealed`. Anything else is ignored. */
+private suspend fun handle(rooms: RoomService, connection: Connection, text: String) {
+    val message = try {
+        ProtocolJson.decodeFromString<RoleRevealedMessage>(text)
+    } catch (e: SerializationException) {
+        return
+    } catch (e: IllegalArgumentException) {
+        return
+    }
+    if (message.type != "role.revealed" || message.protocolVersion != PROTOCOL_VERSION) return
+    rooms.markRevealed(connection, message.roundId, message.revision)
 }
 
 private suspend fun DefaultWebSocketServerSession.reject(error: ErrorCode, closeCode: Short, message: String) {

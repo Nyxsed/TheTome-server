@@ -15,6 +15,7 @@ val ProtocolJson = Json {
 enum class ErrorCode(val status: HttpStatusCode) {
     BAD_REQUEST(HttpStatusCode.BadRequest),
     INVALID_NAME(HttpStatusCode.BadRequest),
+    INVALID_ROLE(HttpStatusCode.BadRequest),
     UNSUPPORTED_PROTOCOL(HttpStatusCode.BadRequest),
     UNAUTHORIZED(HttpStatusCode.Unauthorized),
     ROOM_NOT_FOUND(HttpStatusCode.NotFound),
@@ -22,6 +23,7 @@ enum class ErrorCode(val status: HttpStatusCode) {
     NAME_TAKEN(HttpStatusCode.Conflict),
     ROOM_FULL(HttpStatusCode.Conflict),
     PLAYERS_CHANGED(HttpStatusCode.Conflict),
+    ROUND_FINISHED(HttpStatusCode.Conflict),
     PAYLOAD_TOO_LARGE(HttpStatusCode.PayloadTooLarge),
     RATE_LIMITED(HttpStatusCode.TooManyRequests),
     INTERNAL(HttpStatusCode.InternalServerError),
