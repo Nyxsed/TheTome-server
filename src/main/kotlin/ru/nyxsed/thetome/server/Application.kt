@@ -55,6 +55,11 @@ fun Application.module(
         header("X-Robots-Tag", "noindex, nofollow")
         header("X-Content-Type-Options", "nosniff")
         header("Referrer-Policy", "no-referrer")
+        // The web client needs nothing from other servers and has no inline scripts or styles
+        header(
+            "Content-Security-Policy",
+            "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+        )
     }
     install(StatusPages) {
         apiErrors()
