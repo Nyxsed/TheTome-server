@@ -119,10 +119,16 @@ function reportRevealed() {
     }
 }
 
+// A reload also reports the page as hidden, right after "pagehide". It must not end
+// the showing, which goes on after the reload. A page kept for "back" is hidden as usual.
+let unloading = false;
+window.addEventListener("pagehide", (event) => { unloading = !event.persisted; });
+window.addEventListener("pageshow", () => { unloading = false; });
+
 // A phone put away or switched to another app must not keep the role on screen.
 // Without "show again" it stays, otherwise one notification would take the role away for good.
 document.addEventListener("visibilitychange", () => {
-    if (document.hidden && snapshot?.reveal.allowAgain && Date.now() < (shownRecord()?.until ?? 0)) {
+    if (document.hidden && !unloading && snapshot?.reveal.allowAgain && Date.now() < (shownRecord()?.until ?? 0)) {
         hideRole();
     }
 });
