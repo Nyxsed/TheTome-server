@@ -34,9 +34,10 @@ jobs:
           DOMAIN: localhost
           SERVER_IMAGE: thetome-server:ci
         run: |
-          shellcheck deploy/release.sh
+          shellcheck deploy/release.sh deploy/prepare.sh
           cp .env.example .env
           docker compose config --quiet
+          docker compose -f docker-compose.http.yml config --quiet
           docker compose -f docker-compose.dev.yml config --quiet
           docker run --rm -e DOMAIN -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" \
             caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile

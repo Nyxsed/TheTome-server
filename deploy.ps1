@@ -27,6 +27,9 @@ param(
 
     [switch]$SkipTests,
 
+    # Plain HTTP on port 80 without Caddy, see docker-compose.http.yml
+    [switch]$Http,
+
     # Only prints the commands, nothing is built or sent
     [switch]$DryRun
 )
@@ -77,9 +80,12 @@ Write-Host "Copying to ${Server}:$RemotePath" -ForegroundColor Cyan
 # build/ on the VPS is the Docker context: only the Dockerfile and the JAR
 Invoke-Step 'ssh' ($sshOptions + @($Server, "mkdir -p '$RemotePath/build'"))
 Invoke-Step 'scp' ($scpOptions + @($jar, (Join-Path $root 'Dockerfile'), "${Server}:$RemotePath/build/"))
-$files = 'docker-compose.yml', 'Caddyfile', '.env.example', 'deploy/release.sh' |
+$files = 'Caddyfile', '.env.example', 'deploy/release.sh' |
     ForEach-Object { Join-Path $root $_ }
 Invoke-Step 'scp' ($scpOptions + $files + @("${Server}:$RemotePath/"))
+# On the server the chosen setup is always named docker-compose.yml
+$compose = Join-Path $root ($Http ? 'docker-compose.http.yml' : 'docker-compose.yml')
+Invoke-Step 'scp' ($scpOptions + @($compose, "${Server}:$RemotePath/docker-compose.yml"))
 
 Write-Host 'Building the image and restarting on the server' -ForegroundColor Cyan
 $remote = "cd '$RemotePath' && docker build --build-arg JAR_FROM=prebuilt -t '$image' build && sh release.sh '$image'"

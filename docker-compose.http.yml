@@ -1,0 +1,31 @@
+# The server alone on plain HTTP, port 80, without Caddy. Only the debug build of the app can use it,
+# and roles and tokens travel unencrypted. deploy.ps1 -Http copies this file to the VPS
+# as docker-compose.yml.
+name: thetome
+
+services:
+  server:
+    # deploy/release.sh writes SERVER_IMAGE into .env
+    image: ${SERVER_IMAGE:?SERVER_IMAGE is not set, deploy with release.sh}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "8080"
+      # DOMAIN holds the address here, usually the server's IP
+      PUBLIC_BASE_URL: http://${DOMAIN:?Set DOMAIN in .env}
+      # There is no proxy here, so X-Forwarded-For must not be trusted
+      TRUST_PROXY: "false"
+    ports:
+      - "80:8080"
+    mem_limit: 640m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 40s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"

@@ -64,12 +64,15 @@ set_image "$image"
 if start; then
     # Caddy does not notice by itself that its mounted config has changed. Right after
     # its start it may not accept commands yet, hence the retries.
-    attempt=1
-    until docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile; do
-        [ "$attempt" -lt 5 ] || fail "$image is running, but Caddy did not load the Caddyfile"
-        attempt=$((attempt + 1))
-        sleep 2
-    done
+    # The plain HTTP setup (docker-compose.http.yml) has no Caddy.
+    if docker compose config --services | grep -qx caddy; then
+        attempt=1
+        until docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile; do
+            [ "$attempt" -lt 5 ] || fail "$image is running, but Caddy did not load the Caddyfile"
+            attempt=$((attempt + 1))
+            sleep 2
+        done
+    fi
     echo "$(date -u '+%Y-%m-%dT%H:%M:%SZ') $image" >> releases.log
     echo "release: $image is running"
     exit 0

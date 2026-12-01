@@ -119,4 +119,14 @@ docker compose -f docker-compose.dev.yml up --build
 
 ## Деплой
 
+Установить или обновить сервер на VPS одной командой:
+
+```powershell
+pwsh -File setup.ps1 -Server root@203.0.113.10
+```
+
+Простая инструкция по установке, запуску, остановке, обновлению и удалению: [docs/server.md](docs/server.md).
+
+Подробности и вариант без HTTPS — в разделе «Быстрый запуск одной командой» в [docs/deploy.md](docs/deploy.md).
+
 VPS, домен, HTTPS, GitHub Actions, `deploy.ps1`, логи и откат: [docs/deploy.md](docs/deploy.md).
