@@ -1,0 +1,7 @@
+# DOMAIN comes from .env. For a public name Caddy gets and renews a Let's Encrypt certificate itself.
+{$DOMAIN} {
+	encode zstd gzip
+	# WebSocket needs no extra settings. Caddy replaces any X-Forwarded-For sent by the client
+	# with the real address, which the server's per-address limits rely on.
+	reverse_proxy server:8080
+}

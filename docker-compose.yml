@@ -1,0 +1,55 @@
+# Production: the server behind Caddy with automatic HTTPS. Settings come from .env, see .env.example.
+# Step-by-step instructions: docs/deploy.md
+name: thetome
+
+services:
+  server:
+    # deploy/release.sh writes SERVER_IMAGE into .env
+    image: ${SERVER_IMAGE:?SERVER_IMAGE is not set, deploy with release.sh}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # These override .env: they follow from this file, not from the owner's choice
+      PORT: "8080"
+      PUBLIC_BASE_URL: https://${DOMAIN:?Set DOMAIN in .env}
+      # Safe only because the server publishes no ports and is reachable through Caddy alone
+      TRUST_PROXY: "true"
+    expose:
+      - "8080"
+    # The JVM takes 60% of this limit for its heap, the rest of a 1 GB VPS stays for Caddy and the system
+    mem_limit: 640m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      # Shorter than in the image, a deploy waits for the first successful check
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 40s
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      # HTTP/3
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates live here. Losing the volume means asking Let's Encrypt again, which has limits
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - server
+    logging: *logging
+
+volumes:
+  caddy_data:
+  caddy_config:

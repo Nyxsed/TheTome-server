@@ -1,0 +1,22 @@
+# Local development: the server alone, built from the sources, plain HTTP on port 8080.
+#   docker compose -f docker-compose.dev.yml up --build
+# For a phone in the local network set PUBLIC_BASE_URL=http://<address of the PC>:8080
+name: thetome-dev
+
+services:
+  server:
+    build: .
+    image: thetome-server:dev
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      # An empty value means the server's default
+      REVEAL_SECONDS: ${REVEAL_SECONDS:-}
+      ALLOW_REVEAL_AGAIN: ${ALLOW_REVEAL_AGAIN:-}
+      ROOM_TTL_HOURS: ${ROOM_TTL_HOURS:-}
+      MAX_PLAYERS_PER_ROOM: ${MAX_PLAYERS_PER_ROOM:-}
+      LOG_LEVEL: ${LOG_LEVEL:-}
+      # There is no proxy here, so X-Forwarded-For must not be trusted
+      TRUST_PROXY: "false"

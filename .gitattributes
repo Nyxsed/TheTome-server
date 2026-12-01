@@ -2,6 +2,10 @@
 gradlew text eol=lf
 *.sh text eol=lf
 Dockerfile text eol=lf
+# These are copied to the Linux server from a Windows checkout
+Caddyfile text eol=lf
+*.yml text eol=lf
+.env.example text eol=lf
 *.bat text eol=crlf
 *.jar binary
 *.webp binary

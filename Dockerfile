@@ -1,3 +1,7 @@
+# Where the JAR comes from: "build" compiles it from the sources, "prebuilt" takes a ready
+# thetome-server.jar from the build context (deploy.ps1 does that, so the VPS never runs Gradle)
+ARG JAR_FROM=build
+
 FROM eclipse-temurin:21-jdk AS build
 WORKDIR /src
 
@@ -8,12 +12,18 @@ COPY gradle ./gradle
 RUN sed -i 's/\r$//' gradlew && chmod +x gradlew && ./gradlew --no-daemon dependencies > /dev/null
 
 COPY src ./src
-RUN ./gradlew --no-daemon buildFatJar
+RUN ./gradlew --no-daemon buildFatJar && mkdir /out && cp build/libs/thetome-server.jar /out/
+
+FROM scratch AS prebuilt
+COPY thetome-server.jar /out/
+
+# BuildKit skips the stage that is not selected
+FROM ${JAR_FROM} AS jar
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 RUN addgroup -S app && adduser -S app -G app
-COPY --from=build /src/build/libs/thetome-server.jar ./
+COPY --from=jar /out/thetome-server.jar ./
 USER app
 
 ENV PORT=8080
