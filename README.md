@@ -110,3 +110,13 @@ docker run --rm -p 8080:8080 --env-file .env thetome-server
 ```
 
 Перед запуском скопируйте `.env.example` в `.env`.
+
+Для разработки то же самое одной командой:
+
+```powershell
+docker compose -f docker-compose.dev.yml up --build
+```
+
+## Деплой
+
+VPS, домен, HTTPS, GitHub Actions, `deploy.ps1`, логи и откат: [docs/deploy.md](docs/deploy.md).
