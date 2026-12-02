@@ -11,7 +11,8 @@ services:
     environment:
       # These override .env: they follow from this file, not from the owner's choice
       PORT: "8080"
-      PUBLIC_BASE_URL: https://${DOMAIN:?Set DOMAIN in .env}
+      # HTTPS_PORT adds its port to the address, for networks where 443 does not get through
+      PUBLIC_BASE_URL: https://${DOMAIN:?Set DOMAIN in .env}${HTTPS_PORT:+:${HTTPS_PORT}}
       # Safe only because the server publishes no ports and is reachable through Caddy alone
       TRUST_PROXY: "true"
     expose:
@@ -41,6 +42,9 @@ services:
       - "443:443"
       # HTTP/3
       - "443:443/udp"
+      # The second HTTPS port from .env. Without it this is reachable from the VPS only.
+      # 443 stays published: Let's Encrypt checks the domain there.
+      - "${HTTPS_PORT:-127.0.0.1:8443}:443"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       # Certificates live here. Losing the volume means asking Let's Encrypt again, which has limits

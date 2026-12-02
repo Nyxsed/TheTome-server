@@ -41,7 +41,7 @@ esac
 [ -f .env ] || fail "no .env in $(pwd), create it from .env.example (docs/deploy.md)"
 [ -n "$(env_value DOMAIN)" ] || fail "DOMAIN is empty in .env"
 # A variable left in the shell would win over .env
-unset SERVER_IMAGE DOMAIN
+unset SERVER_IMAGE DOMAIN HTTPS_PORT
 
 previous=$(env_value SERVER_IMAGE)
 

@@ -10,6 +10,9 @@
     pwsh -File setup.ps1 -Server root@203.0.113.10
     HTTPS on https://203-0-113-10.sslip.io, no domain needed.
 .EXAMPLE
+    pwsh -File setup.ps1 -Server root@203.0.113.10 -HttpsPort 8443
+    HTTPS on port 8443, for networks where 443 does not get through.
+.EXAMPLE
     pwsh -File setup.ps1 -Server root@203.0.113.10 -Http
     Plain http://203.0.113.10, only the debug build of the app can use it.
 #>
@@ -22,6 +25,10 @@ param(
     # 0 means the default port or the one from ~/.ssh/config
     [ValidateRange(0, 65535)]
     [int]$Port = 0,
+
+    # Second HTTPS port for players. 0 keeps the one saved on the server, 443 goes back to the usual one
+    [ValidateRange(0, 65535)]
+    [int]$HttpsPort = 0,
 
     # Plain HTTP on port 80 instead of HTTPS
     [switch]$Http,
@@ -59,6 +66,9 @@ foreach ($tool in 'ssh', 'scp', 'git') {
         throw "'$tool' is not found in PATH"
     }
 }
+
+if ($Http -and $HttpsPort -ne 0) { throw '-HttpsPort works with HTTPS only, remove -Http' }
+if ($HttpsPort -in 22, 80) { throw "port $HttpsPort cannot be the HTTPS port" }
 
 $sshOptions = @()
 $scpOptions = @()
@@ -120,7 +130,7 @@ $mode = $Http ? 'http' : 'https'
 $force = $Address ? '1' : '0'
 Invoke-Step 'ssh' ($sshOptions + @($Server, "mkdir -p '$RemotePath'"))
 Invoke-Step 'scp' ($scpOptions + @((Join-Path $root 'deploy/prepare.sh'), "${Server}:$RemotePath/"))
-Invoke-Step 'ssh' ($sshOptions + @($Server, "sh '$RemotePath/prepare.sh' $mode '$target' $force"))
+Invoke-Step 'ssh' ($sshOptions + @($Server, "sh '$RemotePath/prepare.sh' $mode '$target' $force $HttpsPort"))
 
 $deploy = @{
     Server     = $Server
@@ -138,6 +148,11 @@ if ($DryRun) { return }
 $domain = ssh @sshOptions $Server "sed -n 's/^DOMAIN=//p' '$RemotePath/.env' | tail -n 1"
 if ($LASTEXITCODE -ne 0 -or -not $domain) { throw 'cannot read DOMAIN from .env on the server' }
 $url = "${mode}://$($domain.Trim())"
+if (-not $Http) {
+    $savedPort = ssh @sshOptions $Server "sed -n 's/^HTTPS_PORT=//p' '$RemotePath/.env' | tail -n 1"
+    if ($LASTEXITCODE -ne 0) { throw 'cannot read .env on the server' }
+    if ($savedPort) { $url += ":$($savedPort.Trim())" }
+}
 
 Write-Host "Checking $url/health" -ForegroundColor Cyan
 # The first HTTPS certificate takes up to a minute
@@ -153,5 +168,5 @@ for ($attempt = 1; $attempt -le 20; $attempt++) {
     }
     Start-Sleep -Seconds 5
 }
-$hint = $Http ? 'check the provider firewall for port 80' : "check the provider firewall for ports 80 and 443 and the log: cd $RemotePath && docker compose logs caddy"
+$hint = $Http ? 'check the provider firewall for port 80' : "check the provider firewall for ports 80, 443 and the HTTPS port, and the log: cd $RemotePath && docker compose logs caddy"
 throw "the server is running, but $url/health does not answer from this PC: $hint"
