@@ -3,6 +3,7 @@ package ru.nyxsed.thetome.server.room
 import ru.nyxsed.thetome.server.protocol.ApiException
 import ru.nyxsed.thetome.server.protocol.ErrorCode
 import ru.nyxsed.thetome.server.protocol.RoundRequest
+import ru.nyxsed.thetome.server.protocol.ScriptRequest
 import ru.nyxsed.thetome.server.protocol.ShownRole
 
 /**
@@ -12,6 +13,8 @@ import ru.nyxsed.thetome.server.protocol.ShownRole
 object RoundValidation {
     private const val MAX_NAME_LENGTH = 64
     private const val MAX_ABILITY_LENGTH = 1000
+    private const val MAX_SCRIPT_ROLES = 50
+    private const val MAX_URL_LENGTH = 300
 
     private val ROUND_ID = Regex("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
     private val ICON_KEY = Regex("icon_[a-z0-9_]{1,64}")
@@ -19,12 +22,26 @@ object RoundValidation {
     private val TEAMS = setOf("townsfolk", "outsider", "minion", "demon", "traveller")
     private val ALIGNMENTS = setOf(null, "good", "evil")
 
+    // The web client puts it into a link, so only an https address may pass
+    private val WIKI_URL = Regex("""https://[^\s"<>]+""")
+
     fun check(request: RoundRequest) {
         if (!ROUND_ID.matches(request.roundId)) badRequest("roundId must be a UUID")
         if (request.locale !in LOCALES) badRequest("locale must be one of $LOCALES")
         val ids = request.assignments.map { it.playerId }
         if (ids.size != ids.toSet().size) badRequest("A player is listed twice")
         request.assignments.forEach { checkRole(it.role) }
+    }
+
+    fun check(request: ScriptRequest) {
+        if (request.locale !in LOCALES) badRequest("locale must be one of $LOCALES")
+        if (!request.name.isTextUpTo(MAX_NAME_LENGTH)) badRequest("Invalid script name")
+        val url = request.wikiUrl
+        if (url != null && (url.length > MAX_URL_LENGTH || !WIKI_URL.matches(url))) {
+            badRequest("wikiUrl must be an https address")
+        }
+        if (request.roles.size !in 1..MAX_SCRIPT_ROLES) badRequest("A script has 1..$MAX_SCRIPT_ROLES roles")
+        request.roles.forEach { checkRole(it) }
     }
 
     private fun checkRole(role: ShownRole) {

@@ -16,6 +16,8 @@ import ru.nyxsed.thetome.server.protocol.ProtocolJson
 import ru.nyxsed.thetome.server.protocol.Reveal
 import ru.nyxsed.thetome.server.protocol.RoomClosedMessage
 import ru.nyxsed.thetome.server.protocol.RoundRequest
+import ru.nyxsed.thetome.server.protocol.Script
+import ru.nyxsed.thetome.server.protocol.ScriptRequest
 import ru.nyxsed.thetome.server.protocol.You
 
 data class CreatedRoom(val code: String, val hostToken: String)
@@ -110,6 +112,14 @@ class RoomService(
             throw ApiException(ErrorCode.PLAYERS_CHANGED, "Seating must list every player of the room once")
         }
         update(room.copy(players = playerIds.map(byId::getValue)))
+    }
+
+    /** Replaces the script all players can read. Safe to repeat. */
+    suspend fun putScript(code: String, hostToken: String?, request: ScriptRequest) = lock.withLock {
+        val room = requireHost(code, hostToken)
+        RoundValidation.check(request)
+        val script = Script(request.locale, request.name, request.wikiUrl, request.roles)
+        update(room.copy(script = script))
     }
 
     /**
@@ -279,6 +289,7 @@ class RoomService(
                 null
             },
             reveal = Reveal(config.revealSeconds, config.allowRevealAgain),
+            script = room.script,
         )
         return ClientState(ProtocolJson.encodeToString(snapshot), hideInMillis?.takeIf { it > 0 })
     }

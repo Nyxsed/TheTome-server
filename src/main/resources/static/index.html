@@ -79,6 +79,15 @@
         <button type="button" id="hide-button" class="secondary" hidden></button>
     </section>
 
+    <!-- Every role of the game, open to all players at any time -->
+    <section data-screen="script" hidden>
+        <button type="button" class="secondary" data-script-back></button>
+        <h2 id="script-name"></h2>
+        <a class="wiki-link" id="script-wiki" target="_blank" rel="noopener noreferrer" hidden></a>
+        <div class="script-list" id="script-list"></div>
+        <button type="button" class="secondary" data-script-back></button>
+    </section>
+
     <!-- Dead ends: room closed, removed, opened elsewhere and so on -->
     <section data-screen="message" hidden>
         <img class="logo" src="/assets/icon_tome.webp" alt="">
@@ -86,6 +95,8 @@
         <p id="message-text"></p>
         <button type="button" id="message-button" hidden></button>
     </section>
+
+    <button type="button" class="secondary script-button" id="script-button" hidden></button>
 </main>
 
 <noscript><p class="noscript">JavaScript is required. Нужен JavaScript.</p></noscript>

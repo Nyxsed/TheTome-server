@@ -40,6 +40,24 @@ data class RoundRequest(
 data class RoleAssignment(val playerId: String, val role: ShownRole)
 
 @Serializable
+data class ScriptRequest(
+    val protocolVersion: Int,
+    val locale: String,
+    val name: String,
+    val wikiUrl: String? = null,
+    val roles: List<ShownRole>,
+)
+
+/** The script of the game: every role that can be in it. The same for all players, not a secret. */
+@Serializable
+data class Script(
+    val locale: String,
+    val name: String,
+    val wikiUrl: String?,
+    val roles: List<ShownRole>,
+)
+
+@Serializable
 data class RoundResponse(
     val roundId: String,
     val number: Int,
@@ -105,6 +123,7 @@ data class PlayerSnapshot(
     val phase: String,
     val round: PlayerRound?,
     val reveal: Reveal,
+    val script: Script? = null,
     val type: String = "player.snapshot",
     val protocolVersion: Int = PROTOCOL_VERSION,
 )

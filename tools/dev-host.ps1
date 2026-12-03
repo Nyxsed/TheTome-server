@@ -4,6 +4,7 @@
     Plays the storyteller's app by hand, to test the player page.
 .DESCRIPTION
     create  new room, prints the join link
+    script  send the script: the test roles and a wiki link
     list    who has joined, who is online, who has seen the role
     deal    new round: random test roles for everybody
     change  another role for one player (-Name), the others keep theirs
@@ -20,7 +21,7 @@
 #>
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('create', 'list', 'deal', 'change', 'new', 'kick', 'close')]
+    [ValidateSet('create', 'script', 'list', 'deal', 'change', 'new', 'kick', 'close')]
     [string]$Command,
     [string]$Name,
     [ValidateSet('ru', 'en')]
@@ -116,6 +117,15 @@ if ($Command -eq 'create') {
 
 $state = Get-State
 switch ($Command) {
+    'script' {
+        $wiki = $Locale -eq 'ru' ? 'https://botc.1nv.is/wiki/' : 'https://wiki.bloodontheclocktower.com/'
+        $body = @{
+            protocolVersion = 1; locale = $Locale; name = 'Trouble Brewing'; wikiUrl = "${wiki}Trouble_Brewing"
+            roles = @($testRoles | ForEach-Object { New-TestRole $_ })
+        }
+        $null = Invoke-Api $state Put "/$($state.code)/script" $body
+        'Script sent'
+    }
     'list' {
         $snapshot = Get-Snapshot $state
         $round = $snapshot.round ? "round $($snapshot.round.number), revision $($snapshot.round.revision)" : 'waiting'

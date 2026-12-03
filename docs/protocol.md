@@ -44,6 +44,7 @@ Room
   players         [Player] — порядок списка = порядок рассадки
   round           Round? — null означает ожидание раздачи
   lastRoundNumber Int
+  script          Script? — null, пока ведущий не прислал сценарий
 
 Player
   playerId        "p_9f3k2m"
@@ -65,6 +66,12 @@ Assignment
   revealedAt      когда игрок впервые увидел эту роль, или null
 
 (Room также хранит lastRoundNumber и id последних 100 завершённых раундов)
+
+Script
+  locale          "ru" | "en"
+  name            ≤ 64 символов
+  wikiUrl         https-адрес страницы сценария на вики, ≤ 300 символов, или null
+  roles           [ShownRole] — от 1 до 50, все роли сценария
 
 ShownRole
   key             имя drawable: "icon_washerwoman", ^icon_[a-z0-9_]{1,64}$
@@ -89,6 +96,7 @@ TTL: комната удаляется после `ROOM_TTL_HOURS` без акт
 | `POST /rooms/{code}/players` | игрок | войти | `201` |
 | `DELETE /rooms/{code}/players/{playerId}` | ведущий | удалить игрока | `204` |
 | `PUT /rooms/{code}/seating` | ведущий | порядок рассадки | `204` |
+| `PUT /rooms/{code}/script` | ведущий | сценарий для игроков | `204` |
 | `PUT /rooms/{code}/round` | ведущий | отправить или обновить раздачу | `200` |
 | `DELETE /rooms/{code}/round` | ведущий | новая игра: все уходят в ожидание | `204` |
 | `DELETE /rooms/{code}` | ведущий | закрыть комнату | `204` |
@@ -136,6 +144,26 @@ PUT /api/v1/rooms/K7MPQ/seating
 ```
 
 Список должен содержать ровно всех игроков комнаты, иначе `409 PLAYERS_CHANGED`.
+
+### Сценарий
+
+```json
+PUT /api/v1/rooms/K7MPQ/script
+{
+  "protocolVersion": 1,
+  "locale": "ru",
+  "name": "Trouble Brewing",
+  "wikiUrl": "https://botc.1nv.is/wiki/Trouble_Brewing",
+  "roles": [
+    { "key": "icon_washerwoman", "name": "Прачка", "ability": "Вступление: вы узнаете…", "team": "townsfolk" }
+  ]
+}
+```
+
+- Сценарий принадлежит комнате и не зависит от раундов: его можно прислать до раздачи, `DELETE …/round` его не удаляет.
+- Запрос заменяет сценарий целиком, повтор безопасен.
+- Это общедоступные данные: все игроки получают один и тот же сценарий. Здесь все роли сценария, а не выбранные на игру.
+- `400 BAD_REQUEST`: неизвестный `locale`, пустое или длинное `name`, `wikiUrl` не https, ролей 0 или больше 50. `400 INVALID_ROLE`: роль не проходит ограничения раздела 2.
 
 ### Раздача
 
@@ -223,9 +251,12 @@ PUT /api/v1/rooms/K7MPQ/round
     "locale": "ru",
     "role": { "key": "icon_washerwoman", "name": "Прачка", "ability": "…", "team": "townsfolk", "alignment": null }
   },
-  "reveal": { "seconds": 60, "allowAgain": true }
+  "reveal": { "seconds": 60, "allowAgain": true },
+  "script": { "locale": "ru", "name": "Trouble Brewing", "wikiUrl": "https://…", "roles": [ … ] }
 }
 ```
+
+`script` равен `null`, пока ведущий не прислал сценарий. Поле добавлено без смены `protocolVersion`: старые клиенты его игнорируют.
 
 При `phase: "waiting"` поле `round` равно `null`. Поле `roleExpired` присутствует всегда, когда `round` не `null`.
 

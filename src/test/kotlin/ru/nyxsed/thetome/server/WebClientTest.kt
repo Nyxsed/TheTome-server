@@ -33,7 +33,8 @@ class WebClientTest {
         val html = client.get("/r/K7MPQ").bodyAsText()
         val files = LOCAL_LINK.findAll(html).map { it.groupValues[1] }.toMutableSet()
         files += CSS_URL.findAll(client.get("/css/app.css").bodyAsText()).map { it.groupValues[1] }
-        val scripts = JS_IMPORT.findAll(client.get("/js/app.js").bodyAsText() + client.get("/js/role-view.js").bodyAsText())
+        val modules = listOf("app", "role-view", "script-view").map { client.get("/js/$it.js").bodyAsText() }
+        val scripts = JS_IMPORT.findAll(modules.joinToString("\n"))
         files += scripts.map { "/js/${it.groupValues[1]}" }
 
         assertTrue(files.size >= 8, "expected more files than $files")

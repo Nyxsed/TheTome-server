@@ -3,6 +3,7 @@ import { browserLanguage, hasText, text } from "./i18n.js";
 import { roomStorage } from "./storage.js";
 import { openConnection, PROTOCOL_VERSION } from "./connection.js";
 import { createRoleView } from "./role-view.js";
+import { renderScript } from "./script-view.js";
 
 const CODE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{5}$/;
 
@@ -19,6 +20,8 @@ let connection = null;
 let snapshot = null;
 /** The socket on which "role.revealed" was last sent, and for which role. */
 let reported = null;
+/** The player is reading the script, snapshots must not take them away from it. */
+let scriptOpen = false;
 
 const roleView = createRoleView({ onShow: showRole, onHide: hideRole, onExpired: hideRole });
 
@@ -28,6 +31,11 @@ function showScreen(name, language = browserLanguage) {
     }
     document.documentElement.lang = language;
     if (name !== "role") roleView.clear();
+
+    // the script is offered while the player is in the game
+    const button = $("script-button");
+    button.hidden = !(snapshot?.script && (name === "waiting" || name === "role"));
+    button.textContent = text("script", language);
 }
 
 function showMessage(titleKey, textKey, buttonKey, onClick) {
@@ -59,6 +67,14 @@ function render() {
     for (const element of document.querySelectorAll("[data-player-name]")) {
         element.textContent = snapshot.you.name;
     }
+
+    if (scriptOpen && snapshot.script) {
+        // leaving the role screen removes the role from the page, the timer goes on
+        showScreen("script", snapshot.script.locale);
+        renderScript(snapshot.script);
+        return;
+    }
+    scriptOpen = false;
 
     const round = snapshot.round;
     if (!round) {
@@ -119,6 +135,27 @@ function reportRevealed() {
     }
 }
 
+// ---- script ----
+
+function closeScript() {
+    if (!scriptOpen) return;
+    scriptOpen = false;
+    render();
+    window.scrollTo(0, 0);
+}
+
+$("script-button").addEventListener("click", () => {
+    // an entry in the history, so the "back" gesture of the phone closes the script
+    history.pushState({ script: true }, "");
+    scriptOpen = true;
+    render();
+    window.scrollTo(0, 0);
+});
+for (const button of document.querySelectorAll("[data-script-back]")) {
+    button.addEventListener("click", () => history.back());
+}
+window.addEventListener("popstate", closeScript);
+
 // A reload also reports the page as hidden, right after "pagehide". It must not end
 // the showing, which goes on after the reload. A page kept for "back" is hidden as usual.
 let unloading = false;
@@ -156,6 +193,7 @@ function startConnection() {
 function endConnection(reason, token) {
     connection = null;
     snapshot = null;
+    scriptOpen = false;
     roleView.clear();
     setOnline(true);
 

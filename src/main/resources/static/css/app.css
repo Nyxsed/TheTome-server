@@ -285,6 +285,48 @@ button:focus-visible,
     color: var(--purple-light);
 }
 
+/* The script: every role of the game */
+.script-button {
+    margin-top: 24px;
+}
+
+.wiki-link {
+    color: var(--purple);
+    font-weight: 600;
+}
+
+.script-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 100%;
+    text-align: left;
+}
+
+.script-list h3 {
+    margin-top: 8px;
+    text-align: center;
+}
+
+.script-role {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.script-role img {
+    width: 64px;
+    height: 64px;
+    flex-shrink: 0;
+    object-fit: contain;
+}
+
+.script-role p {
+    font-size: 15px;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+}
+
 .noscript {
     padding: 24px;
 }

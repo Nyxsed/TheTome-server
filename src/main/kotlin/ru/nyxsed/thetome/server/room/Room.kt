@@ -1,5 +1,6 @@
 package ru.nyxsed.thetome.server.room
 
+import ru.nyxsed.thetome.server.protocol.Script
 import ru.nyxsed.thetome.server.protocol.ShownRole
 
 /** A room outlives games: players stay in it while the host starts new rounds. */
@@ -16,6 +17,8 @@ data class Room(
     val lastRoundNumber: Int = 0,
     /** Ids of replaced or dropped rounds, so a late retry can't bring one back. */
     val finishedRoundIds: List<String> = emptyList(),
+    /** Outlives rounds: players may read it at any time. Null until the host sends it. */
+    val script: Script? = null,
 )
 
 data class Player(
