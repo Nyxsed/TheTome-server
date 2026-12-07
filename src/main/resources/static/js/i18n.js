@@ -1,6 +1,7 @@
 /*
- * Waiting screens use the browser language, role screens use the language of the round,
- * because the role texts arrive in the storyteller's language.
+ * Every screen speaks the browser language. Role and script texts come from the storyteller's
+ * app in its language plus "translations" into the other ones; an old app sends no translations,
+ * then those texts stay in the storyteller's language.
  */
 const TEXTS = {
     ru: {
@@ -24,8 +25,8 @@ const TEXTS = {
         newRole: "Вы получили роль",
         changedRole: "Ваша роль изменилась",
         lookAlone: "Убедитесь, что экран видите только вы",
-        showRole: "Показать роль",
-        hideRole: "Скрыть",
+        holdToReveal: "Удерживайте жетон, чтобы показать роль",
+        holdToHide: "Удерживайте жетон, чтобы скрыть",
         roleHidden: "Роль скрыта",
         holdToShow: "Удерживайте жетон, чтобы показать снова",
         noReveal: "Повторный показ отключён. Если нужно, спросите ведущего",
@@ -83,8 +84,8 @@ const TEXTS = {
         newRole: "You have a role",
         changedRole: "Your role has changed",
         lookAlone: "Make sure only you can see the screen",
-        showRole: "Show role",
-        hideRole: "Hide",
+        holdToReveal: "Hold the token to show your role",
+        holdToHide: "Hold the token to hide it",
         roleHidden: "Role hidden",
         holdToShow: "Hold the token to show it again",
         noReveal: "Showing it again is turned off. Ask the Storyteller if you need to",
@@ -128,6 +129,15 @@ export const browserLanguage = (navigator.language || "en").toLowerCase().starts
 export function text(key, language = browserLanguage, values = {}) {
     const template = (TEXTS[language] ?? TEXTS.en)[key] ?? key;
     return template.replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match);
+}
+
+/**
+ * [item] with its texts in the browser language when the app sent them, and the language
+ * they are in, for the lang attribute. [locale] is the language of the item's own texts.
+ */
+export function localized(item, locale) {
+    const translation = locale === browserLanguage ? null : item.translations?.[browserLanguage];
+    return translation ? { ...item, ...translation, lang: browserLanguage } : { ...item, lang: locale };
 }
 
 export function hasText(key) {

@@ -23,19 +23,19 @@ let reported = null;
 /** The player is reading the script, snapshots must not take them away from it. */
 let scriptOpen = false;
 
-const roleView = createRoleView({ onShow: showRole, onHide: hideRole, onExpired: hideRole });
+const roleView = createRoleView({ onHold: toggleRole, onExpired: hideRole });
 
-function showScreen(name, language = browserLanguage) {
+function showScreen(name) {
     for (const section of document.querySelectorAll("[data-screen]")) {
         section.hidden = section.dataset.screen !== name;
     }
-    document.documentElement.lang = language;
+    document.documentElement.lang = browserLanguage;
     if (name !== "role") roleView.clear();
 
     // the script is offered while the player is in the game
     const button = $("script-button");
     button.hidden = !(snapshot?.script && (name === "waiting" || name === "role"));
-    button.textContent = text("script", language);
+    button.textContent = text("script");
 }
 
 function showMessage(titleKey, textKey, buttonKey, onClick) {
@@ -70,7 +70,7 @@ function render() {
 
     if (scriptOpen && snapshot.script) {
         // leaving the role screen removes the role from the page, the timer goes on
-        showScreen("script", snapshot.script.locale);
+        showScreen("script");
         renderScript(snapshot.script);
         return;
     }
@@ -82,20 +82,19 @@ function render() {
         return;
     }
 
-    const language = round.locale;
     const { seconds, allowAgain } = snapshot.reveal;
     const shown = shownRecord();
-    showScreen("role", language);
+    showScreen("role");
 
     if (round.roleExpired || !round.role) {
-        roleView.concealed(language, { canReveal: false });
+        roleView.concealed({ canReveal: false });
     } else if (!shown) {
         const changed = session.shown?.roundId === round.roundId;
-        roleView.ready(language, { changed });
+        roleView.ready({ changed });
     } else if (Date.now() < shown.until) {
-        roleView.visible(language, round.role, { until: shown.until, totalMillis: seconds * 1000, canHide: allowAgain });
+        roleView.visible(round.role, { locale: round.locale, until: shown.until, totalMillis: seconds * 1000, canHide: allowAgain });
     } else {
-        roleView.concealed(language, { canReveal: allowAgain });
+        roleView.concealed({ canReveal: allowAgain });
     }
 }
 
@@ -104,10 +103,19 @@ function remember(shown) {
     storage.save(session);
 }
 
+/** A long press on the token: shows a hidden role and hides a visible one. */
+function toggleRole() {
+    if (Date.now() < (shownRecord()?.until ?? 0)) {
+        if (snapshot.reveal.allowAgain) hideRole();
+        return;
+    }
+    showRole();
+}
+
 function showRole() {
     const round = snapshot?.round;
     if (!round?.role) return;
-    // the button and the long press come here, the latter only when it is allowed
+    // the first showing is always allowed, the next ones only with "show again"
     if (shownRecord() && !snapshot.reveal.allowAgain) return;
     remember({ roundId: round.roundId, revision: round.revision, until: Date.now() + snapshot.reveal.seconds * 1000 });
     reportRevealed();

@@ -17,6 +17,7 @@ import kotlinx.serialization.json.jsonObject
 import ru.nyxsed.thetome.server.protocol.ProtocolJson
 import ru.nyxsed.thetome.server.protocol.RoleAssignment
 import ru.nyxsed.thetome.server.protocol.RoundRequest
+import ru.nyxsed.thetome.server.protocol.RoleText
 import ru.nyxsed.thetome.server.protocol.ShownRole
 import kotlin.test.assertNull
 
@@ -31,6 +32,7 @@ fun role(marker: String) = ShownRole(
     name = "name-$marker",
     ability = "ability-$marker",
     team = "townsfolk",
+    translations = mapOf("en" to RoleText("en-name-$marker", "en-ability-$marker")),
 )
 
 fun roundBody(roundId: String, vararg roles: Pair<TestPlayer, ShownRole>, locale: String = "ru"): String =

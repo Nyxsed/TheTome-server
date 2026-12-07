@@ -72,6 +72,7 @@ Script
   name            ≤ 64 символов
   wikiUrl         https-адрес страницы сценария на вики, ≤ 300 символов, или null
   roles           [ShownRole] — от 1 до 50, все роли сценария
+  translations    Map<locale, { name, wikiUrl }> — то же на других языках, по умолчанию {}
 
 ShownRole
   key             имя drawable: "icon_washerwoman", ^icon_[a-z0-9_]{1,64}$
@@ -79,7 +80,10 @@ ShownRole
   ability         ≤ 1000 символов, простой текст
   team            "townsfolk" | "outsider" | "minion" | "demon" | "traveller"
   alignment       "good" | "evil" | null — нужно для путешественников
+  translations    Map<locale, { name, ability }> — то же на других языках, по умолчанию {}
 ```
+
+**Языки.** `name`, `ability` и `wikiUrl` приходят на языке ведущего (`locale`), а в `translations` — на остальных языках приложения. Ключи `translations` — из тех же `"ru" | "en"`, к текстам те же ограничения. Сервер передаёт их игрокам как есть, страница игрока выбирает язык браузера и, если перевода нет, показывает текст ведущего. Поле добавлено без смены `protocolVersion`: старое приложение его не присылает.
 
 Хранилище скрыто за интерфейсом `RoomStore`, в MVP это память процесса. После перезапуска сервера все комнаты пропадают.
 
@@ -156,14 +160,15 @@ PUT /api/v1/rooms/K7MPQ/script
   "wikiUrl": "https://botc.1nv.is/wiki/Trouble_Brewing",
   "roles": [
     { "key": "icon_washerwoman", "name": "Прачка", "ability": "Вступление: вы узнаете…", "team": "townsfolk" }
-  ]
+  ],
+  "translations": { "en": { "name": "Trouble Brewing", "wikiUrl": "https://wiki.bloodontheclocktower.com/Trouble_Brewing" } }
 }
 ```
 
 - Сценарий принадлежит комнате и не зависит от раундов: его можно прислать до раздачи, `DELETE …/round` его не удаляет.
 - Запрос заменяет сценарий целиком, повтор безопасен.
 - Это общедоступные данные: все игроки получают один и тот же сценарий. Здесь все роли сценария, а не выбранные на игру.
-- `400 BAD_REQUEST`: неизвестный `locale`, пустое или длинное `name`, `wikiUrl` не https, ролей 0 или больше 50. `400 INVALID_ROLE`: роль не проходит ограничения раздела 2.
+- `400 BAD_REQUEST`: неизвестный `locale` (в том числе ключ `translations`), пустое или длинное `name`, `wikiUrl` не https, ролей 0 или больше 50. `400 INVALID_ROLE`: роль не проходит ограничения раздела 2.
 
 ### Раздача
 
@@ -181,7 +186,8 @@ PUT /api/v1/rooms/K7MPQ/round
         "name": "Прачка",
         "ability": "Вступление: вы узнаете…",
         "team": "townsfolk",
-        "alignment": null
+        "alignment": null,
+        "translations": { "en": { "name": "Washerwoman", "ability": "You start knowing…" } }
       }
     }
   ]
@@ -249,10 +255,11 @@ PUT /api/v1/rooms/K7MPQ/round
     "number": 2,
     "revision": 1,
     "locale": "ru",
-    "role": { "key": "icon_washerwoman", "name": "Прачка", "ability": "…", "team": "townsfolk", "alignment": null }
+    "role": { "key": "icon_washerwoman", "name": "Прачка", "ability": "…", "team": "townsfolk", "alignment": null,
+              "translations": { "en": { "name": "Washerwoman", "ability": "…" } } }
   },
-  "reveal": { "seconds": 60, "allowAgain": true },
-  "script": { "locale": "ru", "name": "Trouble Brewing", "wikiUrl": "https://…", "roles": [ … ] }
+  "reveal": { "seconds": 10, "allowAgain": true },
+  "script": { "locale": "ru", "name": "Trouble Brewing", "wikiUrl": "https://…", "roles": [ … ], "translations": { … } }
 }
 ```
 
@@ -268,10 +275,11 @@ PUT /api/v1/rooms/K7MPQ/round
 
 ### Скрытие роли
 
-- После получения новой или изменённой роли клиент показывает кнопку «Показать роль», сама роль не видна.
-- Таймер на `reveal.seconds` запускается после нажатия кнопки, когда роль впервые видна на экране. Клиент в этот момент шлёт `role.revealed`.
-- При `allowAgain: true` роль после скрытия показывается долгим нажатием на жетон (800 мс). Рядом с таймером есть кнопка «Скрыть», а при уходе страницы в фон роль скрывается сразу.
-- При `allowAgain: false` кнопки «Скрыть» нет и уход в фон роль не скрывает: иначе случайное уведомление отняло бы её насовсем.
+- Роль показывается и скрывается долгим нажатием на жетон (800 мс), кнопок нет. Под жетоном подсказка, что делает нажатие.
+- После получения новой или изменённой роли роль не видна, первый показ — долгим нажатием.
+- Таймер на `reveal.seconds` запускается, когда роль впервые видна на экране. Клиент в этот момент шлёт `role.revealed`.
+- При `allowAgain: true` долгое нажатие на видимую роль скрывает её, на скрытую — показывает снова. При уходе страницы в фон роль скрывается сразу.
+- При `allowAgain: false` роль скрывается только по таймеру и уход в фон её не скрывает: иначе случайное уведомление отняло бы её насовсем.
 - Если страницу перезагрузить, пока таймер не истёк, показ продолжается с оставшимся временем.
 - Пока роль не на экране, её названия, способности и иконки нет в разметке страницы.
 - При `allowAgain: false` сервер через `seconds` после `revealedAt` перестаёт включать роль в снапшот: `role: null`, `roleExpired: true`. Новый снапшот сервер присылает сам в момент истечения. Так перезагрузка страницы не открывает роль повторно.
@@ -321,7 +329,7 @@ PUT /api/v1/rooms/K7MPQ/round
 |---|---|
 | `PORT` | 8080 |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` |
-| `REVEAL_SECONDS` | 60 |
+| `REVEAL_SECONDS` | 10 |
 | `ALLOW_REVEAL_AGAIN` | true |
 | `ROOM_TTL_HOURS` | 12 |
 | `MAX_PLAYERS_PER_ROOM` | 20 |

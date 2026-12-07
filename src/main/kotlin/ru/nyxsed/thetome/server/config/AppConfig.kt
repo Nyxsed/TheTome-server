@@ -27,7 +27,7 @@ data class AppConfig(
             return AppConfig(
                 port = port,
                 publicBaseUrl = env.baseUrl("PUBLIC_BASE_URL", default = "http://localhost:$port"),
-                revealSeconds = env.int("REVEAL_SECONDS", default = 60, range = 5..3600),
+                revealSeconds = env.int("REVEAL_SECONDS", default = 10, range = 5..3600),
                 allowRevealAgain = env.boolean("ALLOW_REVEAL_AGAIN", default = true),
                 roomTtlHours = env.int("ROOM_TTL_HOURS", default = 12, range = 1..720),
                 maxPlayersPerRoom = env.int("MAX_PLAYERS_PER_ROOM", default = 20, range = 5..50),

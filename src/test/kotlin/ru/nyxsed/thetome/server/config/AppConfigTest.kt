@@ -14,7 +14,7 @@ class AppConfigTest {
 
         assertEquals(8080, config.port)
         assertEquals("http://localhost:8080", config.publicBaseUrl)
-        assertEquals(60, config.revealSeconds)
+        assertEquals(10, config.revealSeconds)
         assertTrue(config.allowRevealAgain)
         assertEquals(12, config.roomTtlHours)
         assertEquals(20, config.maxPlayersPerRoom)

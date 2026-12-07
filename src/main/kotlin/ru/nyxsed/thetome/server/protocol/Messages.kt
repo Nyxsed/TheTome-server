@@ -46,6 +46,7 @@ data class ScriptRequest(
     val name: String,
     val wikiUrl: String? = null,
     val roles: List<ShownRole>,
+    val translations: Map<String, ScriptText> = emptyMap(),
 )
 
 /** The script of the game: every role that can be in it. The same for all players, not a secret. */
@@ -55,7 +56,12 @@ data class Script(
     val name: String,
     val wikiUrl: String?,
     val roles: List<ShownRole>,
+    /** By locale: the name and the wiki page in the other languages of the app. */
+    val translations: Map<String, ScriptText> = emptyMap(),
 )
+
+@Serializable
+data class ScriptText(val name: String, val wikiUrl: String? = null)
 
 @Serializable
 data class RoundResponse(
@@ -148,9 +154,16 @@ data class ShownRole(
     val ability: String,
     val team: String,
     val alignment: String? = null,
+    /** By locale: [name] and [ability] in the other languages of the app, so a player reads their own. */
+    val translations: Map<String, RoleText> = emptyMap(),
 ) {
     // Roles must not reach logs, and the default toString would print one
     override fun toString() = "ShownRole(hidden)"
+}
+
+@Serializable
+data class RoleText(val name: String, val ability: String) {
+    override fun toString() = "RoleText(hidden)"
 }
 
 @Serializable

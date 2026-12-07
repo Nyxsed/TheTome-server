@@ -160,6 +160,7 @@ button:focus-visible,
 
 .hint {
     color: var(--purple-light);
+    white-space: pre-line;
 }
 
 /* Banner about a lost connection */

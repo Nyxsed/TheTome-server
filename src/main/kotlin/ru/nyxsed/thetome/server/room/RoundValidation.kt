@@ -36,9 +36,11 @@ object RoundValidation {
     fun check(request: ScriptRequest) {
         if (request.locale !in LOCALES) badRequest("locale must be one of $LOCALES")
         if (!request.name.isTextUpTo(MAX_NAME_LENGTH)) badRequest("Invalid script name")
-        val url = request.wikiUrl
-        if (url != null && (url.length > MAX_URL_LENGTH || !WIKI_URL.matches(url))) {
-            badRequest("wikiUrl must be an https address")
+        checkWikiUrl(request.wikiUrl)
+        request.translations.forEach { (locale, text) ->
+            if (locale !in LOCALES) badRequest("translations: locale must be one of $LOCALES")
+            if (!text.name.isTextUpTo(MAX_NAME_LENGTH)) badRequest("Invalid script name")
+            checkWikiUrl(text.wikiUrl)
         }
         if (request.roles.size !in 1..MAX_SCRIPT_ROLES) badRequest("A script has 1..$MAX_SCRIPT_ROLES roles")
         request.roles.forEach { checkRole(it) }
@@ -51,6 +53,17 @@ object RoundValidation {
         if (!role.ability.isTextUpTo(MAX_ABILITY_LENGTH)) invalidRole("ability")
         if (role.team !in TEAMS) invalidRole("team")
         if (role.alignment !in ALIGNMENTS) invalidRole("alignment")
+        role.translations.forEach { (locale, text) ->
+            if (locale !in LOCALES) invalidRole("translations")
+            if (!text.name.isTextUpTo(MAX_NAME_LENGTH)) invalidRole("name")
+            if (!text.ability.isTextUpTo(MAX_ABILITY_LENGTH)) invalidRole("ability")
+        }
+    }
+
+    private fun checkWikiUrl(url: String?) {
+        if (url != null && (url.length > MAX_URL_LENGTH || !WIKI_URL.matches(url))) {
+            badRequest("wikiUrl must be an https address")
+        }
     }
 
     private fun String.isTextUpTo(max: Int) = isNotBlank() && codePointCount(0, length) <= max

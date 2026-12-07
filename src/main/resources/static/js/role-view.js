@@ -1,8 +1,10 @@
 /*
  * The screen with a role. Role texts and the icon exist in the page only while the role
- * is visible: hiding removes them instead of covering them.
+ * is visible: hiding removes them instead of covering them. A long press on the token
+ * shows the role and, when showing it again is allowed, hides it.
+ * The screen speaks the browser language, only the role itself comes in the storyteller's.
  */
-import { text } from "./i18n.js";
+import { localized, text } from "./i18n.js";
 
 const HOLD_MILLIS = 800;
 const ICON_KEY = /^icon_[a-z0-9_]{1,64}$/;
@@ -11,23 +13,19 @@ const SIDES = { townsfolk: "good", outsider: "good", minion: "evil", demon: "evi
 
 const $ = (id) => document.getElementById(id);
 
-export function createRoleView({ onShow, onHide, onExpired }) {
+export function createRoleView({ onHold, onExpired }) {
     const token = $("token");
     const icon = $("role-icon");
     const arcText = $("role-arc-text");
     const headline = $("role-headline");
     const details = $("role-details");
     const hint = $("role-hint");
-    const showButton = $("show-button");
-    const hideButton = $("hide-button");
 
     let ticker = null;
     let holdTimer = null;
     let holdable = false;
 
     icon.addEventListener("error", () => { icon.hidden = true; });
-    showButton.addEventListener("click", () => onShow());
-    hideButton.addEventListener("click", () => onHide());
 
     // Long press on the token, with a finger, a mouse or the keyboard
     function startHold() {
@@ -36,7 +34,7 @@ export function createRoleView({ onShow, onHide, onExpired }) {
         holdTimer = setTimeout(() => {
             cancelHold();
             navigator.vibrate?.(30);
-            onShow();
+            onHold();
         }, HOLD_MILLIS);
     }
 
@@ -79,16 +77,13 @@ export function createRoleView({ onShow, onHide, onExpired }) {
         arcText.removeAttribute("textLength");
         for (const id of ["role-name", "role-team", "role-ability", "countdown-text"]) $(id).textContent = "";
         details.hidden = true;
+        token.removeAttribute("lang");
+        details.removeAttribute("lang");
     }
 
     function setLine(element, value) {
         element.textContent = value ?? "";
         element.hidden = !value;
-    }
-
-    function setButton(button, label) {
-        button.textContent = label ?? "";
-        button.hidden = !label;
     }
 
     function fillName(name) {
@@ -102,24 +97,23 @@ export function createRoleView({ onShow, onHide, onExpired }) {
 
     return {
         /** A new or changed role that the player has not opened yet. */
-        ready(language, { changed }) {
+        ready({ changed }) {
             removeRole();
-            setHoldable(false);
-            setLine(headline, text(changed ? "changedRole" : "newRole", language));
-            setLine(hint, text("lookAlone", language));
-            setButton(showButton, text("showRole", language));
-            setButton(hideButton, null);
+            setHoldable(true, text("holdToReveal"));
+            setLine(headline, text(changed ? "changedRole" : "newRole"));
+            setLine(hint, `${text("lookAlone")}\n${text("holdToReveal")}`);
         },
 
-        /** The role on screen until [until]. */
-        visible(language, role, { until, totalMillis, canHide }) {
+        /** The role on screen until [until]. [locale] is the language of the role's own texts. */
+        visible(shownRole, { locale, until, totalMillis, canHide }) {
+            const role = localized(shownRole, locale);
             removeRole();
-            setHoldable(false);
+            setHoldable(canHide, text("holdToHide"));
             setLine(headline, null);
-            setLine(hint, null);
-            setButton(showButton, null);
-            setButton(hideButton, canHide ? text("hideRole", language) : null);
+            setLine(hint, canHide ? text("holdToHide") : null);
 
+            token.lang = role.lang;
+            details.lang = role.lang;
             if (ICON_KEY.test(role.key)) {
                 icon.src = `/assets/${role.key}.webp`;
                 icon.hidden = false;
@@ -129,9 +123,11 @@ export function createRoleView({ onShow, onHide, onExpired }) {
             $("role-name").textContent = role.name;
             $("role-ability").textContent = role.ability;
 
+            // the team is a label of the screen, not a text of the role
             const side = role.alignment ?? SIDES[role.team] ?? "neutral";
-            const alignment = role.alignment ? ` · ${text(role.alignment, language)}` : "";
-            $("role-team").textContent = text(role.team, language) + alignment;
+            const alignment = role.alignment ? ` · ${text(role.alignment)}` : "";
+            $("role-team").textContent = text(role.team) + alignment;
+            $("role-team").lang = document.documentElement.lang;
             $("role-team").dataset.side = side;
 
             const tick = () => {
@@ -141,20 +137,18 @@ export function createRoleView({ onShow, onHide, onExpired }) {
                     return;
                 }
                 $("countdown-bar").style.width = `${Math.min(100, (left / totalMillis) * 100)}%`;
-                $("countdown-text").textContent = text("hidesIn", language, { seconds: Math.ceil(left / 1000) });
+                $("countdown-text").textContent = text("hidesIn", undefined, { seconds: Math.ceil(left / 1000) });
             };
             ticker = setInterval(tick, 200);
             tick();
         },
 
         /** The role has been opened and is not on screen now. */
-        concealed(language, { canReveal }) {
+        concealed({ canReveal }) {
             removeRole();
-            setHoldable(canReveal, text("holdToShow", language));
-            setLine(headline, text("roleHidden", language));
-            setLine(hint, text(canReveal ? "holdToShow" : "noReveal", language));
-            setButton(showButton, null);
-            setButton(hideButton, null);
+            setHoldable(canReveal, text("holdToShow"));
+            setLine(headline, text("roleHidden"));
+            setLine(hint, text(canReveal ? "holdToShow" : "noReveal"));
         },
 
         clear() {

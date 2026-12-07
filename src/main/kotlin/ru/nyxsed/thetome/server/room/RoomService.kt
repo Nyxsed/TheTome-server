@@ -118,7 +118,7 @@ class RoomService(
     suspend fun putScript(code: String, hostToken: String?, request: ScriptRequest) = lock.withLock {
         val room = requireHost(code, hostToken)
         RoundValidation.check(request)
-        val script = Script(request.locale, request.name, request.wikiUrl, request.roles)
+        val script = Script(request.locale, request.name, request.wikiUrl, request.roles, request.translations)
         update(room.copy(script = script))
     }
 

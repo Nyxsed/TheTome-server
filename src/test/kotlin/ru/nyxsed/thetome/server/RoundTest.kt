@@ -5,6 +5,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.websocket.close
 import io.ktor.websocket.send
 import kotlinx.serialization.json.jsonObject
+import ru.nyxsed.thetome.server.protocol.RoleText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -33,7 +34,26 @@ class RoundTest {
         assertEquals("icon_chef", shown.string("key"))
         assertEquals("ability-chef", shown.string("ability"))
         assertEquals("townsfolk", shown.string("team"))
+        val english = shown.getValue("translations").jsonObject.getValue("en").jsonObject
+        assertEquals("en-name-chef", english.string("name"))
+        assertEquals("en-ability-chef", english.string("ability"))
         assertEquals("name-imp", borisSocket.nextMessage().shownRoleName())
+    }
+
+    @Test
+    fun `a round with a bad translation is refused`() = withServer {
+        val room = createRoom()
+        val anna = join(room, "Аня")
+        val chef = role("chef")
+
+        listOf(
+            mapOf("de" to RoleText("Koch", "Fähigkeit")),
+            mapOf("en" to RoleText(" ", "ability")),
+            mapOf("en" to RoleText("Chef", "a".repeat(1001))),
+        ).forEach {
+            assertEquals("INVALID_ROLE", putRound(room, ROUND_1, anna to chef.copy(translations = it)).errorCode())
+        }
+        assertEquals(HttpStatusCode.OK, putRound(room, ROUND_1, anna to chef.copy(translations = emptyMap())).status)
     }
 
     @Test
